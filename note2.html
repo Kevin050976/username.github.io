@@ -17,6 +17,7 @@
       --border: #2c2c2e;
       --accent: #facc15;
       --accent-text: #121212;
+      --danger: #ef4444;
       --btn-bg: #2c2c2e;
       --hl-color: rgba(250, 204, 21, 0.42);
       --paper-hex: #1c1c1e;
@@ -33,6 +34,7 @@
       --border: #d1d1d6;
       --accent: #eab308;
       --accent-text: #121212;
+      --danger: #dc2626;
       --btn-bg: #e5e5ea;
       --hl-color: rgba(250, 204, 21, 0.48);
       --paper-hex: #ffffff;
@@ -42,6 +44,7 @@
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
     }
 
     html, body {
@@ -110,6 +113,11 @@
       color: var(--accent-text);
     }
 
+    button.danger {
+      background: var(--danger);
+      color: #ffffff;
+    }
+
     button:disabled {
       opacity: 0.35;
       pointer-events: none;
@@ -175,7 +183,7 @@
       background: var(--bg-bar);
     }
 
-    /* 主閱讀畫布區（最大化空間） */
+    /* 主閱讀畫布區 */
     .workspace {
       flex: 1;
       overflow-y: auto;
@@ -206,6 +214,13 @@
       z-index: 1;
     }
 
+    .paper-text:empty::before {
+      content: "目前尚無頁面。\A\A1. 在 LINE 按「分享」透過捷徑開啟，會自動建立新頁。\A2. 或點右上角「📋 貼上」從剪貼簿新增頁面。\A3. 手指「上下滑動」可捲動長文，「左右滑動」即可畫出螢光筆重點。";
+      color: var(--text-sub);
+      font-size: 16px;
+      line-height: 1.8;
+    }
+
     .paper.draw-mode .paper-text {
       user-select: none;
       -webkit-user-select: none;
@@ -228,13 +243,14 @@
       z-index: 3;
     }
 
+    /* pan-y 允許垂直原生捲動且停用連點放大，水平滑動交給 JS 畫螢光筆 */
     .paper.draw-mode #activeCanvas {
-      touch-action: none;
+      touch-action: pan-y;
       pointer-events: auto;
     }
 
     .paper.scroll-mode #activeCanvas {
-      touch-action: auto;
+      touch-action: pan-y;
       pointer-events: none;
     }
 
@@ -270,7 +286,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 5px;
+      gap: 6px;
       padding: 6px 8px;
       background: var(--bg-bar);
       border-top: 1px solid var(--border);
@@ -279,8 +295,8 @@
 
     .bottombar button {
       flex: 1;
-      padding: 8px 4px;
-      font-size: 12px;
+      padding: 8px 6px;
+      font-size: 13px;
       border-radius: 8px;
     }
 
@@ -363,7 +379,7 @@
       text-overflow: ellipsis;
     }
 
-    /* 手動貼上彈窗 */
+    /* 彈跳視窗共用樣式 */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -381,14 +397,45 @@
 
     .modal-card {
       width: 100%;
-      max-width: 420px;
+      max-width: 380px;
       background: var(--bg-bar);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
+      border-radius: 16px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-title {
+      font-weight: 700;
+      font-size: 16px;
+    }
+
+    .modal-desc {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-sub);
+    }
+
+    .modal-stack-btn {
+      width: 100%;
+      padding: 12px;
+      font-size: 14px;
+      border-radius: 10px;
+    }
+
+    .modal-row-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .modal-row-actions button {
+      flex: 1;
+      padding: 11px;
+      font-size: 14px;
     }
 
     .modal-card textarea {
@@ -429,11 +476,11 @@
 </head>
 <body>
   <div class="app">
-    <!-- 單一頂部列：常駐篇目切換、貼上新增、設定選單 -->
+    <!-- 單一頂部列 -->
     <div class="topbar">
       <div class="nav-group">
         <button id="prevBtn" title="上一篇">◀</button>
-        <button id="listBtn" class="note-pill">1 / 1</button>
+        <button id="listBtn" class="note-pill">0 / 0</button>
         <button id="nextBtn" title="下一篇">▶</button>
       </div>
       <div class="nav-group">
@@ -443,7 +490,7 @@
       </div>
     </div>
 
-    <!-- 設定下拉選單（整合字型大小、編輯純文字、日夜模式） -->
+    <!-- 設定下拉選單 -->
     <div id="settingsMenu" class="settings-menu">
       <div class="menu-row">
         <span class="menu-label">字型大小</span>
@@ -459,7 +506,7 @@
 
     <!-- 主畫布區 -->
     <div id="workspace" class="workspace">
-      <div id="paper" class="paper scroll-mode">
+      <div id="paper" class="paper draw-mode">
         <div id="paperText" class="paper-text"></div>
         <canvas id="committedCanvas" class="hl-canvas"></canvas>
         <canvas id="activeCanvas" class="hl-canvas"></canvas>
@@ -467,13 +514,35 @@
       </div>
     </div>
 
-    <!-- 緊湊底部工具列：點擊「螢光筆」才開啟畫線，預設可順暢上下滑動 -->
+    <!-- 緊湊底部工具列 -->
     <div class="bottombar">
-      <button id="modeBtn">🖍️ 螢光筆</button>
-      <button id="lockBtn" class="active-toggle">📏 直線</button>
+      <button id="modeBtn" class="active-toggle">🖍️ 螢光筆</button>
       <button id="undoBtn">↩️ 復原</button>
       <button id="clearHlBtn">🧹 清除</button>
       <button id="shareBtn" class="primary">📤 分享</button>
+    </div>
+  </div>
+
+  <!-- 清除兩段式確認彈跳視窗 -->
+  <div id="clearModal" class="modal-backdrop">
+    <div class="modal-card">
+      <!-- 步驟 1：選擇清除項目 -->
+      <div id="clearStepSelect" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="modal-title">選擇清除項目</div>
+        <button id="optClearHlBtn" class="modal-stack-btn">🖍️ 僅清除螢光筆</button>
+        <button id="optClearAllBtn" class="modal-stack-btn">🗑️ 刪除此頁面（含文字與螢光筆）</button>
+        <button id="cancelClearBtn" class="modal-stack-btn" style="background:transparent;border:1px solid var(--border);">取消</button>
+      </div>
+
+      <!-- 步驟 2：最後確認 -->
+      <div id="clearStepConfirm" style="display:none;flex-direction:column;gap:10px;">
+        <div class="modal-title">⚠️ 最後確認</div>
+        <div id="clearConfirmDesc" class="modal-desc"></div>
+        <div class="modal-row-actions">
+          <button id="backClearBtn">返回</button>
+          <button id="execClearBtn" class="danger">確定執行</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -491,7 +560,7 @@
   <!-- 手動貼上備援彈窗 -->
   <div id="pasteModal" class="modal-backdrop">
     <div class="modal-card">
-      <div style="font-weight:700;font-size:15px;">貼上新文字</div>
+      <div class="modal-title">貼上新文字</div>
       <textarea id="pasteInput" placeholder="點一下此處貼上 LINE 文字..."></textarea>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button id="cancelPasteBtn">取消</button>
@@ -505,15 +574,20 @@
   <script>
     const STORAGE_KEY = 'line_highlighter_notes_v1';
     const THEME_KEY = 'line_highlighter_theme_v1';
+    const FONT_SIZE_KEY = 'line_highlighter_fontsize_v1';
     const MAX_NOTES = 15;
+    const DIRECTION_THRESHOLD = 7;
 
     let notes = [];
     let currentIndex = 0;
-    let isDrawMode = false; // 預設關閉畫線，確保單指上下滑動順暢
-    let isLineLock = true;
+    let defaultFontSize = 18;
+    let isDrawMode = true;
     let isEditing = false;
 
-    // 繪圖狀態與快取（避免 touchmove 重複計算排版）
+    // 觸控手勢與繪圖狀態
+    let gestureMode = 'idle'; // 'idle' | 'undecided' | 'drawing' | 'scrolling'
+    let startClientX = 0;
+    let startClientY = 0;
     let isDrawing = false;
     let currentStroke = null;
     let activeRect = null;
@@ -521,6 +595,9 @@
     let canvasCssW = 0;
     let canvasCssH = 0;
     let rafPending = false;
+
+    // 清除彈窗狀態
+    let pendingClearType = null; // 'hl' | 'all'
 
     // DOM 參照
     const paper = document.getElementById('paper');
@@ -546,10 +623,20 @@
     const themeBtn = document.getElementById('themeBtn');
 
     const modeBtn = document.getElementById('modeBtn');
-    const lockBtn = document.getElementById('lockBtn');
     const undoBtn = document.getElementById('undoBtn');
     const clearHlBtn = document.getElementById('clearHlBtn');
     const shareBtn = document.getElementById('shareBtn');
+
+    // 清除彈窗 DOM
+    const clearModal = document.getElementById('clearModal');
+    const clearStepSelect = document.getElementById('clearStepSelect');
+    const clearStepConfirm = document.getElementById('clearStepConfirm');
+    const optClearHlBtn = document.getElementById('optClearHlBtn');
+    const optClearAllBtn = document.getElementById('optClearAllBtn');
+    const cancelClearBtn = document.getElementById('cancelClearBtn');
+    const clearConfirmDesc = document.getElementById('clearConfirmDesc');
+    const backClearBtn = document.getElementById('backClearBtn');
+    const execClearBtn = document.getElementById('execClearBtn');
 
     const drawerBackdrop = document.getElementById('drawerBackdrop');
     const drawerTitle = document.getElementById('drawerTitle');
@@ -561,6 +648,9 @@
     const cancelPasteBtn = document.getElementById('cancelPasteBtn');
     const confirmPasteBtn = document.getElementById('confirmPasteBtn');
     const toastEl = document.getElementById('toast');
+
+    // 停用雙指縮放手勢
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
     function showToast(msg) {
       toastEl.textContent = msg;
@@ -579,10 +669,16 @@
 
     function loadNotes() {
       try {
+        const savedSize = parseInt(localStorage.getItem(FONT_SIZE_KEY), 10);
+        if (savedSize >= 14 && savedSize <= 30) {
+          defaultFontSize = savedSize;
+        }
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) notes = parsed;
+          if (Array.isArray(parsed)) {
+            notes = parsed.filter(n => n && typeof n.text === 'string' && n.text.trim().length > 0);
+          }
         }
       } catch (e) {
         showToast('瀏覽器限制儲存，請避免使用無痕模式');
@@ -597,7 +693,7 @@
       }
     }
 
-    function createNote(text, fontSize = 18) {
+    function createNote(text, fontSize = defaultFontSize) {
       const cleanText = (text || '').trim();
       if (!cleanText) return false;
 
@@ -637,33 +733,20 @@
       }
 
       if (incoming && incoming.trim()) {
-        const inheritedSize = notes[0]?.fontSize || 18;
+        const inheritedSize = notes[0]?.fontSize || defaultFontSize;
         const created = createNote(incoming, inheritedSize);
         history.replaceState(null, '', window.location.pathname);
         if (created) showToast('已自動貼上 LINE 文字');
       }
     }
 
-    function ensureInitialNote() {
-      if (notes.length === 0) {
-        notes.push({
-          id: String(Date.now()),
-          text: '歡迎使用 LINE 重點螢光筆！\n\n1. 預設可直接單指上下滑動瀏覽長文。\n2. 點左下角「🖍️ 螢光筆」亮燈後，即可在文字上畫線。\n3. 點右上角「⚙️」可調整字體大小、編輯純文字或切換黑白底色。',
-          fontSize: 18,
-          createdAt: formatTime(),
-          strokes: []
-        });
-        saveNotes();
-      }
-    }
-
     function getCurrentNote() {
-      return notes[currentIndex] || notes[0];
+      return notes[currentIndex] || null;
     }
 
     function paintStroke(ctx, stroke, w, h, fontSize) {
       if (!stroke || !stroke.points || stroke.points.length === 0) return;
-      const brushWidth = (fontSize || 18) * (stroke.brushRatio || 1.3);
+      const brushWidth = (fontSize || defaultFontSize) * (stroke.brushRatio || 1.3);
       ctx.lineWidth = brushWidth;
 
       if (stroke.points.length === 1) {
@@ -682,11 +765,7 @@
       }
     }
 
-    // 僅在版面或文字變動時調整畫布尺寸並重繪已儲存筆跡
     function syncCanvasSizeAndRedraw() {
-      const note = getCurrentNote();
-      if (!note) return;
-
       const rect = paper.getBoundingClientRect();
       canvasCssW = rect.width;
       canvasCssH = rect.height;
@@ -709,16 +788,16 @@
     }
 
     function redrawCommitted() {
+      committedCtx.clearRect(0, 0, canvasCssW, canvasCssH);
       const note = getCurrentNote();
       if (!note) return;
 
-      committedCtx.clearRect(0, 0, canvasCssW, canvasCssH);
       committedCtx.strokeStyle = cachedHlColor;
       committedCtx.fillStyle = cachedHlColor;
       committedCtx.lineCap = 'round';
       committedCtx.lineJoin = 'round';
 
-      const fSize = note.fontSize || 18;
+      const fSize = note.fontSize || defaultFontSize;
       for (let i = 0; i < note.strokes.length; i++) {
         paintStroke(committedCtx, note.strokes[i], canvasCssW, canvasCssH, fSize);
       }
@@ -735,7 +814,7 @@
       activeCtx.lineJoin = 'round';
 
       const note = getCurrentNote();
-      paintStroke(activeCtx, currentStroke, canvasCssW, canvasCssH, note?.fontSize || 18);
+      paintStroke(activeCtx, currentStroke, canvasCssW, canvasCssH, note?.fontSize || defaultFontSize);
     }
 
     function scheduleActiveRender() {
@@ -767,13 +846,39 @@
       menuBtn.style.display = 'inline-flex';
     }
 
-    function renderCurrentNote() {
+    function updateActionButtonsState() {
       const note = getCurrentNote();
-      if (!note) return;
+      const hasNote = !!note;
+      const hasStrokes = !!(note && note.strokes && note.strokes.length > 0);
 
+      listBtn.disabled = !hasNote;
+      editBtn.disabled = !hasNote;
+      undoBtn.disabled = !hasStrokes;
+      clearHlBtn.disabled = !hasNote;
+      shareBtn.disabled = !hasNote;
+    }
+
+    function renderCurrentNote() {
       exitEditMode();
 
-      const fSize = note.fontSize || 18;
+      const note = getCurrentNote();
+      if (!note) {
+        paperText.style.fontSize = `${defaultFontSize}px`;
+        editorArea.style.fontSize = `${defaultFontSize}px`;
+        fontSizeLabel.textContent = `${defaultFontSize}px`;
+
+        paperText.textContent = '';
+        editorArea.value = '';
+        listBtn.textContent = '0 / 0';
+        prevBtn.disabled = true;
+        nextBtn.disabled = true;
+        updateActionButtonsState();
+
+        requestAnimationFrame(syncCanvasSizeAndRedraw);
+        return;
+      }
+
+      const fSize = note.fontSize || defaultFontSize;
       paperText.style.fontSize = `${fSize}px`;
       editorArea.style.fontSize = `${fSize}px`;
       fontSizeLabel.textContent = `${fSize}px`;
@@ -784,69 +889,95 @@
       listBtn.textContent = `${currentIndex + 1} / ${notes.length}`;
       prevBtn.disabled = currentIndex <= 0;
       nextBtn.disabled = currentIndex >= notes.length - 1;
-      undoBtn.disabled = !note.strokes || note.strokes.length === 0;
+      updateActionButtonsState();
 
       requestAnimationFrame(syncCanvasSizeAndRedraw);
     }
 
-    // 觸控畫線事件（零排版重算，極致流暢）
-    function getNormalizedPoint(touch) {
-      const x = Math.max(0, Math.min(1, (touch.clientX - activeRect.left) / activeRect.width));
-      const y = Math.max(0, Math.min(1, (touch.clientY - activeRect.top) / activeRect.height));
+    // 觸控事件：上下視為捲動、左右視為水平螢光筆畫線
+    function getNormalizedFromClient(clientX, clientY) {
+      const x = Math.max(0, Math.min(1, (clientX - activeRect.left) / activeRect.width));
+      const y = Math.max(0, Math.min(1, (clientY - activeRect.top) / activeRect.height));
       return { x, y };
     }
 
     activeCanvas.addEventListener('touchstart', (e) => {
-      if (!isDrawMode || isEditing) return;
+      if (!isDrawMode || isEditing || !getCurrentNote()) return;
       if (e.touches.length > 1) {
+        gestureMode = 'scrolling';
         isDrawing = false;
         currentStroke = null;
         scheduleActiveRender();
         return;
       }
-      e.preventDefault();
-      activeRect = activeCanvas.getBoundingClientRect();
-      const pt = getNormalizedPoint(e.touches[0]);
-      isDrawing = true;
-      currentStroke = {
-        brushRatio: 1.3,
-        lockedY: isLineLock ? pt.y : null,
-        points: [pt]
-      };
-      scheduleActiveRender();
-    }, { passive: false });
+      startClientX = e.touches[0].clientX;
+      startClientY = e.touches[0].clientY;
+      gestureMode = 'undecided';
+      isDrawing = false;
+      currentStroke = null;
+    }, { passive: true });
 
     activeCanvas.addEventListener('touchmove', (e) => {
-      if (!isDrawing || !currentStroke) return;
+      if (gestureMode === 'idle' || gestureMode === 'scrolling') return;
       if (e.touches.length > 1) {
+        gestureMode = 'scrolling';
         isDrawing = false;
         currentStroke = null;
         scheduleActiveRender();
         return;
       }
-      e.preventDefault();
-      const pt = getNormalizedPoint(e.touches[0]);
-      if (currentStroke.lockedY !== null) {
-        // 直線模式僅維護起點與最新終點，運算量極低
-        currentStroke.points[1] = { x: pt.x, y: currentStroke.lockedY };
-      } else {
-        currentStroke.points.push(pt);
+
+      const touch = e.touches[0];
+      const dx = Math.abs(touch.clientX - startClientX);
+      const dy = Math.abs(touch.clientY - startClientY);
+
+      if (gestureMode === 'undecided') {
+        if (dx < DIRECTION_THRESHOLD && dy < DIRECTION_THRESHOLD) {
+          return;
+        }
+        if (dy > dx) {
+          gestureMode = 'scrolling';
+          return;
+        } else {
+          gestureMode = 'drawing';
+          isDrawing = true;
+          activeRect = activeCanvas.getBoundingClientRect();
+          const startNorm = getNormalizedFromClient(startClientX, startClientY);
+          const currNorm = getNormalizedFromClient(touch.clientX, touch.clientY);
+          currentStroke = {
+            brushRatio: 1.3,
+            lockedY: startNorm.y,
+            points: [startNorm, { x: currNorm.x, y: startNorm.y }]
+          };
+          e.preventDefault();
+          scheduleActiveRender();
+          return;
+        }
       }
-      scheduleActiveRender();
+
+      if (gestureMode === 'drawing' && currentStroke) {
+        e.preventDefault();
+        const currNorm = getNormalizedFromClient(touch.clientX, touch.clientY);
+        currentStroke.points[1] = { x: currNorm.x, y: currentStroke.lockedY };
+        scheduleActiveRender();
+      }
     }, { passive: false });
 
     function finishStroke() {
-      if (!isDrawing || !currentStroke) return;
-      const note = getCurrentNote();
-      if (note && currentStroke.points.length > 0) {
-        note.strokes.push(currentStroke);
-        saveNotes();
+      if (gestureMode === 'drawing' && isDrawing && currentStroke) {
+        const note = getCurrentNote();
+        const spanPx = Math.abs(currentStroke.points[1].x - currentStroke.points[0].x) * canvasCssW;
+        if (note && spanPx >= 4) {
+          note.strokes.push(currentStroke);
+          saveNotes();
+        }
       }
+      gestureMode = 'idle';
       isDrawing = false;
       currentStroke = null;
       activeCtx.clearRect(0, 0, canvasCssW, canvasCssH);
       redrawCommitted();
-      undoBtn.disabled = !note || note.strokes.length === 0;
+      updateActionButtonsState();
     }
 
     activeCanvas.addEventListener('touchend', finishStroke);
@@ -883,17 +1014,27 @@
     // 字型大小調整
     fontDownBtn.addEventListener('click', () => {
       const note = getCurrentNote();
-      if (!note) return;
-      note.fontSize = Math.max(14, (note.fontSize || 18) - 2);
-      saveNotes();
+      const base = note ? (note.fontSize || defaultFontSize) : defaultFontSize;
+      const nextSize = Math.max(14, base - 2);
+      defaultFontSize = nextSize;
+      localStorage.setItem(FONT_SIZE_KEY, String(nextSize));
+      if (note) {
+        note.fontSize = nextSize;
+        saveNotes();
+      }
       renderCurrentNote();
     });
 
     fontUpBtn.addEventListener('click', () => {
       const note = getCurrentNote();
-      if (!note) return;
-      note.fontSize = Math.min(30, (note.fontSize || 18) + 2);
-      saveNotes();
+      const base = note ? (note.fontSize || defaultFontSize) : defaultFontSize;
+      const nextSize = Math.min(30, base + 2);
+      defaultFontSize = nextSize;
+      localStorage.setItem(FONT_SIZE_KEY, String(nextSize));
+      if (note) {
+        note.fontSize = nextSize;
+        saveNotes();
+      }
       renderCurrentNote();
     });
 
@@ -916,10 +1057,12 @@
       const note = getCurrentNote();
       if (!note) return;
       const updated = editorArea.value.trim();
-      if (updated) {
-        note.text = updated;
-        saveNotes();
+      if (!updated) {
+        showToast('內容不可為空白，若要刪除請按下方清除');
+        return;
       }
+      note.text = updated;
+      saveNotes();
       renderCurrentNote();
       showToast('純文字已更新');
     });
@@ -927,18 +1070,7 @@
     // 底部工具列按鈕
     modeBtn.addEventListener('click', () => {
       setDrawMode(!isDrawMode);
-      showToast(isDrawMode ? '已開啟螢光筆（可畫線）' : '已關閉螢光筆（可上下滑動）');
-    });
-
-    lockBtn.addEventListener('click', () => {
-      isLineLock = !isLineLock;
-      if (isLineLock) {
-        lockBtn.textContent = '📏 直線';
-        lockBtn.classList.add('active-toggle');
-      } else {
-        lockBtn.textContent = '〰️ 自由';
-        lockBtn.classList.remove('active-toggle');
-      }
+      showToast(isDrawMode ? '已開啟螢光筆（左右畫線、上下滑動）' : '已鎖定純閱讀模式');
     });
 
     undoBtn.addEventListener('click', () => {
@@ -946,18 +1078,74 @@
       if (!note || note.strokes.length === 0) return;
       note.strokes.pop();
       saveNotes();
-      undoBtn.disabled = note.strokes.length === 0;
+      updateActionButtonsState();
       redrawCommitted();
     });
 
-    clearHlBtn.addEventListener('click', () => {
+    // 清除彈跳視窗（步驟 1：選項目 -> 步驟 2：最後確認）
+    function openClearModal() {
       const note = getCurrentNote();
-      if (!note || note.strokes.length === 0) return;
-      note.strokes = [];
-      saveNotes();
-      undoBtn.disabled = true;
-      redrawCommitted();
-      showToast('已清除本篇畫線');
+      if (!note) return;
+
+      pendingClearType = null;
+      optClearHlBtn.disabled = !note.strokes || note.strokes.length === 0;
+      optClearAllBtn.disabled = false;
+
+      clearStepSelect.style.display = 'flex';
+      clearStepConfirm.style.display = 'none';
+      clearModal.classList.add('open');
+    }
+
+    function goToClearConfirm(type) {
+      pendingClearType = type;
+      if (type === 'hl') {
+        clearConfirmDesc.textContent = '確定要清除本頁的所有螢光筆標記嗎？（文字內容會保留）';
+      } else {
+        clearConfirmDesc.textContent = '確定要刪除此頁面（包含所有文字與螢光筆）嗎？刪除後不會保留空白頁且無法復原。';
+      }
+      clearStepSelect.style.display = 'none';
+      clearStepConfirm.style.display = 'flex';
+    }
+
+    clearHlBtn.addEventListener('click', openClearModal);
+    optClearHlBtn.addEventListener('click', () => goToClearConfirm('hl'));
+    optClearAllBtn.addEventListener('click', () => goToClearConfirm('all'));
+
+    backClearBtn.addEventListener('click', () => {
+      pendingClearType = null;
+      clearStepConfirm.style.display = 'none';
+      clearStepSelect.style.display = 'flex';
+    });
+
+    cancelClearBtn.addEventListener('click', () => {
+      clearModal.classList.remove('open');
+    });
+
+    clearModal.addEventListener('click', (e) => {
+      if (e.target === clearModal) clearModal.classList.remove('open');
+    });
+
+    execClearBtn.addEventListener('click', () => {
+      const note = getCurrentNote();
+      if (!note || !pendingClearType) return;
+
+      if (pendingClearType === 'hl') {
+        note.strokes = [];
+        saveNotes();
+        redrawCommitted();
+        updateActionButtonsState();
+        showToast('已清除螢光筆');
+      } else if (pendingClearType === 'all') {
+        notes.splice(currentIndex, 1);
+        if (currentIndex >= notes.length) {
+          currentIndex = Math.max(0, notes.length - 1);
+        }
+        saveNotes();
+        renderCurrentNote();
+        showToast('已刪除此頁面');
+      }
+
+      clearModal.classList.remove('open');
     });
 
     // 主題切換（深色 / 淺色）
@@ -984,14 +1172,14 @@
     // 貼上新增
     pasteNewBtn.addEventListener('click', async () => {
       settingsMenu.classList.remove('open');
-      const inheritedSize = getCurrentNote()?.fontSize || 18;
+      const inheritedSize = getCurrentNote()?.fontSize || defaultFontSize;
       if (navigator.clipboard && navigator.clipboard.readText) {
         try {
           const clipText = await navigator.clipboard.readText();
           if (clipText && clipText.trim()) {
             const created = createNote(clipText, inheritedSize);
             renderCurrentNote();
-            showToast(created ? '已貼上並建立新篇' : '內容與最新一篇相同');
+            showToast(created ? '已貼上並新增頁面' : '內容與最新一頁相同');
             return;
           }
         } catch (err) {}
@@ -1011,15 +1199,16 @@
         showToast('請先貼上文字內容');
         return;
       }
-      const inheritedSize = getCurrentNote()?.fontSize || 18;
+      const inheritedSize = getCurrentNote()?.fontSize || defaultFontSize;
       createNote(val, inheritedSize);
       pasteModal.classList.remove('open');
       renderCurrentNote();
-      showToast('已建立新篇');
+      showToast('已新增頁面');
     });
 
     // 篇目抽屜清單
     function openDrawer() {
+      if (notes.length === 0) return;
       settingsMenu.classList.remove('open');
       drawerTitle.textContent = `已暫存篇目 (${notes.length} / ${MAX_NOTES})`;
       noteList.innerHTML = '';
@@ -1028,11 +1217,13 @@
         const row = document.createElement('div');
         row.className = 'note-item' + (idx === currentIndex ? ' current' : '');
 
+        const previewText = item.text.replace(/\n+/g, ' ');
+
         const body = document.createElement('div');
         body.className = 'note-item-body';
         body.innerHTML = `
           <div class="note-item-meta">#${idx + 1} ・ ${item.createdAt} ・ ${item.strokes.length} 筆畫線</div>
-          <div class="note-item-preview">${escapeHtml(item.text.replace(/\n+/g, ' '))}</div>
+          <div class="note-item-preview">${escapeHtml(previewText)}</div>
         `;
         body.addEventListener('click', () => {
           currentIndex = idx;
@@ -1045,11 +1236,16 @@
         delBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           notes.splice(idx, 1);
-          if (notes.length === 0) ensureInitialNote();
-          if (currentIndex >= notes.length) currentIndex = notes.length - 1;
+          if (currentIndex >= notes.length) {
+            currentIndex = Math.max(0, notes.length - 1);
+          }
           saveNotes();
           renderCurrentNote();
-          openDrawer();
+          if (notes.length === 0) {
+            drawerBackdrop.classList.remove('open');
+          } else {
+            openDrawer();
+          }
         });
 
         row.appendChild(body);
@@ -1075,7 +1271,10 @@
     // 合成「文字＋螢光筆」圖片並呼叫 iOS 分享
     shareBtn.addEventListener('click', async () => {
       const note = getCurrentNote();
-      if (!note) return;
+      if (!note || !note.text || !note.text.trim()) {
+        showToast('目前沒有頁面可分享');
+        return;
+      }
 
       const rect = paper.getBoundingClientRect();
       const style = getComputedStyle(paperText);
@@ -1083,7 +1282,7 @@
       const padTop = parseFloat(paperStyle.paddingTop) || 16;
       const padLeft = parseFloat(paperStyle.paddingLeft) || 14;
       const padRight = parseFloat(paperStyle.paddingRight) || 14;
-      const fSize = note.fontSize || 18;
+      const fSize = note.fontSize || defaultFontSize;
       const lineHeight = parseFloat(style.lineHeight) || fSize * 1.75;
 
       const dpr = 2;
@@ -1158,8 +1357,7 @@
     applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
     loadNotes();
     checkIncomingUrlText();
-    ensureInitialNote();
-    setDrawMode(false);
+    setDrawMode(true);
     renderCurrentNote();
   </script>
 </body>
